@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 140 540 260">
+<path d="M90 300 Q280 120 470 300" stroke="#111212" stroke-width="10" fill="none" stroke-linecap="round"/>
+<path d="M90 300H470" stroke="#111212" stroke-width="10" stroke-linecap="round"/>
+<g stroke="#111212" stroke-width="5" stroke-linecap="round"><path d="M150 300V246M210 300V206M280 300V191M350 300V206M410 300V246"/></g>
+<path d="M60 312H500" stroke="#0443B5" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round" opacity=".5"/>
+<g transform="translate(40 228)"><rect x="0" y="48" width="84" height="16" rx="3" fill="#111212"/><rect x="8" y="30" width="72" height="16" rx="3" fill="#36C5F0"/><rect x="4" y="12" width="78" height="16" rx="3" fill="#111212"/></g>
+<g transform="translate(408 150) scale(1.05)"><path d="M60 22 108 40 60 58 12 40Z" fill="#111212"/><path d="M32 50v20c0 7 13 14 28 14s28-7 28-14V50L60 61Z" fill="#111212"/><path d="M21 44v26" stroke="#111212" stroke-width="3" stroke-linecap="round"/><path d="M21 68l-6 14c4 3 8 3 12 0Z" fill="#36C5F0"/></g>
+<g><circle cx="190" cy="222" r="9" fill="#36C5F0"/><circle cx="280" cy="186" r="9" fill="#36C5F0"/><circle cx="370" cy="222" r="9" fill="#fff" stroke="#111212" stroke-width="4"/></g>
+<g font-family="DM Mono, monospace" font-size="15" fill="#5B5F66"><text x="160" y="345">WK 01</text><text x="252" y="345">WK 06</text><text x="342" y="345">WK 12</text></g>
+<g font-family="Inter, sans-serif" font-size="16" font-weight="600" fill="#111212"><text x="44" y="380">where you are</text><text x="360" y="380">where you want to be</text></g>
+</svg>
