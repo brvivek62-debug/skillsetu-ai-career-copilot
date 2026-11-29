@@ -209,3 +209,26 @@ export type ReadyEstimate = {
   weeksNeeded: number;
   readyDate: string; // ISO date (yyyy-mm-dd)
 };
+
+/** One skill on the passport: live level (rises with completed tasks) + quiz-verified level if any. */
+export type PassportSkill = {
+  name: string;
+  currentLevel: number; // 0–5, may be fractional (e.g. 3.5) as roadmap tasks are completed
+  verifiedLevel: Level | null; // from the skills quiz; null if not verified
+  requiredLevel: Level | null; // for the target role, if it's in the gap report
+};
+
+/** getPassportData() / usePassportData() — a read-only snapshot for a shareable "skill passport". */
+export type PassportData = {
+  name: string;
+  college: string | null;
+  targetRole: string | null;
+  readinessPercent: number | null; // live readiness; null until a gap report exists
+  topSkills: PassportSkill[]; // up to 5, strongest first
+  roadmapPercent: number; // 0 when there's no roadmap
+  currentWeek: number | null; // null when there's no roadmap
+  totalWeeks: number | null;
+  streakDays: number;
+  milestonesReached: { title: string; milestone: string }[];
+  jdMatch: { matchPercent: number; roleTitle: string; at: string } | null; // latest JD match
+};

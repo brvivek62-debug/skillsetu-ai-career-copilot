@@ -68,6 +68,40 @@ Brain prompts use it). Then `logActivity("resume_imported")`.
 
 ---
 
+## From Brain — Skill passport selector (NEW)
+
+Read-only; changes no state and no existing behaviour. Import from `@/lib/store`:
+
+```ts
+import { usePassportData, getPassportData } from "@/lib/store";
+const passport = usePassportData();   // in components (memoised, re-renders only when its inputs change)
+const snapshot = getPassportData();   // outside React (e.g. building a share/download payload on click)
+```
+⚠️ Don't write `useSkillSetu(getPassportData)` — it returns a new object every time and loops re-renders. Use the hook.
+Gate on `useHasHydrated()` like other pages, otherwise the first render shows the empty defaults.
+
+Returns `PassportData` (`@/lib/types`):
+| Field | Type | Notes |
+|---|---|---|
+| `name` | `string` | `"Student"` if no profile |
+| `college` | `string \| null` | |
+| `targetRole` | `string \| null` | roadmap role → gap role → selected role → profile goal (if not "Not sure") |
+| `readinessPercent` | `number \| null` | **live** readiness (same number as the dashboard); `null` until a gap report exists |
+| `topSkills` | `PassportSkill[]` | up to 5, strongest first; level-0 skills are skipped (so may be < 5) |
+| `roadmapPercent` | `number` | 0–100; `0` with no roadmap |
+| `currentWeek` / `totalWeeks` | `number \| null` | `null` with no roadmap → show "—" |
+| `streakDays` | `number` | |
+| `milestonesReached` | `{ title, milestone }[]` | phases fully completed (re-planned "moved forward" phases don't count) |
+| `jdMatch` | `{ matchPercent, roleTitle, at } \| null` | latest `/match` result |
+
+`PassportSkill = { name, currentLevel, verifiedLevel, requiredLevel }`:
+- `currentLevel` 0–5, can be fractional (e.g. `1.7`) — role skills rise as roadmap tasks are ticked; other skills use
+  the verified level, else the self-rating. Show with one decimal (`toFixed(1)`) or round.
+- `verifiedLevel: Level | null` — quiz result; `null` = not verified (show a "self-rated" label instead of a badge).
+- `requiredLevel: Level | null` — what the target role needs, if the skill is in the gap report.
+
+---
+
 ## From Brain — Phase 1 (still valid)
 - Contract: `@/lib/types`, `@/lib/store` (`useSkillSetu`, `useHasHydrated()`).
 - `setProfile`, `loadDemo`, `resetAll`; quiz: `setQuiz`, `answerQuiz`, `gradeQuiz`, `skipQuiz`; projects:

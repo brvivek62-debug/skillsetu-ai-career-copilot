@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Compass,
   FolderGit2,
+  IdCard,
   LayoutDashboard,
   Map,
   MessageSquare,
@@ -28,6 +29,7 @@ const APP_NAV = [
   { href: "/projects", label: "Projects", icon: FolderGit2 },
   { href: "/match", label: "Match", icon: Briefcase },
   { href: "/interview", label: "Interview", icon: MessageSquare },
+  { href: "/passport", label: "Passport", icon: IdCard },
 ];
 
 function getInitials(name?: string): string {

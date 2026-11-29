@@ -3,11 +3,11 @@
 // Need a new field/action? Write the request in NOTES.md.
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEMO } from "./demo-data";
-import { insertTasks } from "./progress";
+import { effectiveSkills, insertTasks, liveReadiness, liveSkills, progressSummary, skillMatches } from "./progress";
 import type {
   ActivityEvent,
   ActivityKind,
@@ -18,6 +18,8 @@ import type {
   InterviewLogEntry,
   JDMatchResult,
   Level,
+  PassportData,
+  PassportSkill,
   Profile,
   ProjectIdea,
   QuizQuestion,
@@ -312,5 +314,87 @@ export function useHasHydrated(): boolean {
     (onChange) => useSkillSetu.persist.onFinishHydration(onChange),
     () => useSkillSetu.persist.hasHydrated(),
     () => false,
+  );
+}
+
+// ---------------- Skill passport (read-only selector) ----------------
+
+type PassportInput = Pick<
+  SkillSetuState,
+  "profile" | "selectedRole" | "verifiedSkills" | "gap" | "roadmap" | "activity" | "jdMatch"
+>;
+
+/**
+ * Read-only snapshot for a shareable "skill passport". Pure: derives everything from state, changes nothing.
+ * Call it outside React as `getPassportData()` (reads the current store), or use `usePassportData()` in components.
+ */
+export function getPassportData(state: PassportInput = useSkillSetu.getState(), now = new Date()): PassportData {
+  const { profile, selectedRole, verifiedSkills, gap, roadmap, activity, jdMatch } = state;
+  const matchingGap = gap && (!roadmap || gap.role === roadmap.role) ? gap : null;
+  const live = liveSkills(matchingGap, roadmap);
+  const verifiedFor = (name: string) => {
+    const key = Object.keys(verifiedSkills).find((k) => skillMatches(k, name));
+    return key !== undefined ? verifiedSkills[key] : null;
+  };
+
+  // Role skills (live level) first, then any other profile skills (verified level, else self-rating).
+  const skills: PassportSkill[] = live.map((s) => ({
+    name: s.skill,
+    currentLevel: s.current,
+    verifiedLevel: verifiedFor(s.skill),
+    requiredLevel: s.required,
+  }));
+  for (const s of effectiveSkills(profile?.skills ?? [], verifiedSkills)) {
+    if (skills.some((x) => skillMatches(x.name, s.name))) continue;
+    skills.push({
+      name: s.name,
+      currentLevel: s.verifiedLevel ?? s.selfLevel,
+      verifiedLevel: s.verifiedLevel ?? null,
+      requiredLevel: null,
+    });
+  }
+  const topSkills = skills
+    .filter((s) => s.currentLevel > 0)
+    .sort(
+      (a, b) =>
+        b.currentLevel - a.currentLevel ||
+        Number(b.verifiedLevel !== null) - Number(a.verifiedLevel !== null) ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, 5);
+
+  const summary = progressSummary(roadmap, activity, now);
+  const goal = profile?.goal && profile.goal !== "Not sure" ? profile.goal : null;
+
+  return {
+    name: profile?.name?.trim() || "Student",
+    college: profile?.college?.trim() || null,
+    targetRole: roadmap?.role ?? gap?.role ?? selectedRole ?? goal,
+    readinessPercent: matchingGap ? liveReadiness(matchingGap, live) : null,
+    topSkills,
+    roadmapPercent: summary.percent,
+    currentWeek: roadmap ? summary.currentWeek : null,
+    totalWeeks: roadmap ? summary.totalWeeks : null,
+    streakDays: summary.streakDays,
+    milestonesReached: summary.milestonesReached,
+    jdMatch: jdMatch ? { matchPercent: jdMatch.matchPercent, roleTitle: jdMatch.roleTitle, at: jdMatch.at } : null,
+  };
+}
+
+/**
+ * React hook version of getPassportData(): subscribes to the slices it needs and memoises the result,
+ * so it only recomputes when they change (safe to use in render — no infinite re-render loop).
+ */
+export function usePassportData(): PassportData {
+  const profile = useSkillSetu((s) => s.profile);
+  const selectedRole = useSkillSetu((s) => s.selectedRole);
+  const verifiedSkills = useSkillSetu((s) => s.verifiedSkills);
+  const gap = useSkillSetu((s) => s.gap);
+  const roadmap = useSkillSetu((s) => s.roadmap);
+  const activity = useSkillSetu((s) => s.activity);
+  const jdMatch = useSkillSetu((s) => s.jdMatch);
+  return useMemo(
+    () => getPassportData({ profile, selectedRole, verifiedSkills, gap, roadmap, activity, jdMatch }),
+    [profile, selectedRole, verifiedSkills, gap, roadmap, activity, jdMatch],
   );
 }
