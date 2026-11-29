@@ -1,19 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowRight, CircleCheck, ClipboardCheck, Flag, RefreshCw, Target } from "lucide-react";
+import { ArrowRight, CircleCheck, ClipboardCheck, Flag, GitBranch, RefreshCw, Target } from "lucide-react";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Chip } from "@/components/ui/Chip";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { AILoadingState } from "@/components/ui/Skeleton";
 import { postJSON } from "@/lib/api";
+import { skillMatches } from "@/lib/progress";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
-import type { GapReport, SkillGap } from "@/lib/types";
+import type { GapReport, Level, SkillGap, VerifiedSkills } from "@/lib/types";
 import { useAICall } from "@/lib/use-ai-call";
 import { caption, cardTitle, HandNote, NeedStep, PageHeader, sectionTitle } from "../_brain/NeedStep";
 import { CHART, SkillRadar } from "../_brain/SkillRadar";
@@ -49,8 +52,62 @@ export default function GapsPage() {
   const profile = useSkillSetu((s) => s.profile);
   const selectedRole = useSkillSetu((s) => s.selectedRole);
   const verifiedSkills = useSkillSetu((s) => s.verifiedSkills);
+  const setVerifiedSkills = useSkillSetu((s) => s.setVerifiedSkills);
   const gap = useSkillSetu((s) => s.gap);
   const setGap = useSkillSetu((s) => s.setGap);
+
+  const [repoUrl, setRepoUrl] = useState("");
+  const [ghLoading, setGhLoading] = useState(false);
+  const [ghError, setGhError] = useState<string | null>(null);
+  const [ghResults, setGhResults] = useState<{ skill: string; level: Level; evidence: string }[]>([]);
+
+  const applyVerified = (items: { skill: string; level: Level; evidence: string }[]) => {
+    const nextVerified: VerifiedSkills = { ...verifiedSkills };
+    for (const item of items) {
+      nextVerified[item.skill] = item.level;
+    }
+    const storeWithApply = useSkillSetu.getState() as unknown as {
+      applyVerifiedSkills?: (skills: VerifiedSkills) => void;
+    };
+    if (typeof storeWithApply.applyVerifiedSkills === "function") {
+      storeWithApply.applyVerifiedSkills(nextVerified);
+    } else {
+      setVerifiedSkills(nextVerified);
+    }
+    if (gap) {
+      const updatedGaps = gap.gaps.map((g) => {
+        const hit = items.find((item) => skillMatches(item.skill, g.skill));
+        if (!hit || hit.level <= g.currentLevel) return g;
+        const status: SkillGap["status"] =
+          hit.level >= g.requiredLevel ? "strong" : hit.level <= 1 ? "missing" : "partial";
+        return { ...g, currentLevel: hit.level, status };
+      });
+      setGap({ ...gap, gaps: updatedGaps });
+    }
+  };
+
+  const handleVerifyGithub = async () => {
+    if (!repoUrl.trim() || !profile || !selectedRole) return;
+    setGhLoading(true);
+    setGhError(null);
+    try {
+      const res = await postJSON<{
+        verified?: { skill: string; level: Level; evidence: string }[];
+        skills?: { skill: string; level: Level; evidence: string }[];
+      }>("/api/github-verify", {
+        repoUrl: repoUrl.trim(),
+        profile,
+        selectedRole,
+      });
+      const items = res.verified ?? res.skills ?? [];
+      setGhResults(items);
+      if (items.length > 0) applyVerified(items);
+    } catch (err) {
+      setGhError(err instanceof Error ? err.message : "Couldn't verify that GitHub repository.");
+    } finally {
+      setGhLoading(false);
+    }
+  };
 
   const needsGap = hydrated && !!profile && !!selectedRole && (!gap || gap.role !== selectedRole);
   const { loading, error, run } = useAICall(async () => {
@@ -132,6 +189,61 @@ export default function GapsPage() {
               </ul>
             </Card>
           )}
+
+          <Card className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className={`flex items-center gap-2 ${cardTitle}`}>
+                <GitBranch size={18} strokeWidth={1.75} className="text-muted" />
+                Prove a skill with GitHub
+              </h2>
+              <span className={caption}>Verify from real code</span>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={repoUrl}
+                onChange={(e) => setRepoUrl(e.target.value)}
+                placeholder="https://github.com/username/project-repo"
+                className="flex-1 rounded-[10px] border border-border bg-subtle-bg px-3.5 py-2.5 text-[14px] text-on-surface placeholder-muted/70 focus:border-secondary focus:bg-surface focus:outline-none"
+              />
+              <Button
+                variant="secondary"
+                loading={ghLoading}
+                disabled={!repoUrl.trim()}
+                onClick={handleVerifyGithub}
+              >
+                Verify
+              </Button>
+            </div>
+            {ghError && (
+              <ErrorState
+                title="Couldn't verify repository"
+                message={ghError}
+                onRetry={handleVerifyGithub}
+                onUseDemo={() => {
+                  const demoItem: { skill: string; level: Level; evidence: string } = {
+                    skill: gap.gaps[0]?.skill ?? "Python",
+                    level: 3,
+                    evidence: "Verified components & tests in repository",
+                  };
+                  setGhResults([demoItem]);
+                  setGhError(null);
+                  applyVerified([demoItem]);
+                }}
+              />
+            )}
+            {ghResults.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {ghResults.map((item) => (
+                  <Chip
+                    key={item.skill}
+                    selected
+                    label={`${item.skill} ✓ L${item.level} — evidence: ${item.evidence}`}
+                  />
+                ))}
+              </div>
+            )}
+          </Card>
 
           <Card padding="none">
             <div className="px-5 pt-5 sm:px-6 sm:pt-6">

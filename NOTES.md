@@ -99,6 +99,55 @@ Returns `PassportData` (`@/lib/types`):
   the verified level, else the self-rating. Show with one decimal (`toFixed(1)`) or round.
 - `verifiedLevel: Level | null` — quiz result; `null` = not verified (show a "self-rated" label instead of a badge).
 - `requiredLevel: Level | null` — what the target role needs, if the skill is in the gap report.
+- Note: `verifiedLevel` now also includes levels raised by GitHub verification (below), not only the quiz.
+
+---
+
+## From Brain — GitHub skill verification (NEW)
+
+### `POST /api/verify-github`
+Body: `{ repoUrl, profile, verifiedSkills }` → `GithubVerifyResult` (`@/lib/types`):
+```ts
+{ repo: GithubRepoInfo, verifiedSkills: GithubSkillEvidence[], summary: string }
+GithubRepoInfo      = { fullName, url, description, languages: {name, percent}[], stars, isFork, isEmpty, pushedAt }
+GithubSkillEvidence = { skill, level: 1–4, evidence }   // skill uses the student's own spelling
+```
+- `repoUrl` accepts `https://github.com/owner/repo`, `github.com/owner/repo/tree/...`, `git@github.com:owner/repo.git`
+  or `owner/repo`. Only github.com — anything else → **400** "That doesn't look like a GitHub repo link…".
+- Server reads the GitHub public API (no key): repo info, languages, README (first 4,000 chars), top-level files.
+  Then Gemini decides which of the **student's own skills** the repo proves. Unknown skills are dropped.
+- Levels are capped: max **4** (a repo can't prove professional depth), max **2 for forks**.
+- Typical time ~4 s.
+
+**Outcomes to design for (all have a friendly `error` or `summary` to show as-is):**
+| Case | Status | What you get |
+|---|---|---|
+| Normal repo | 200 | `verifiedSkills` with evidence + `summary` (may suggest how to make it stronger) |
+| Repo proves nothing (e.g. README only) | 200 | `verifiedSkills: []`, `summary` explains why — show an empty state, not an error |
+| **Empty repo** | 200 | `repo.isEmpty: true`, `verifiedSkills: []`, `summary` "This repository is empty… push your code" (no AI call, ~1 s) |
+| **Repo not found / private** | **404** | `error`: "We couldn't find github.com/owner/repo. Check the URL and make sure the repo is public." |
+| Bad URL | 400 | `error` (see above) |
+| Profile has no skills | 400 | `error`: "Add some skills to your profile first…" |
+| GitHub hourly limit hit | 429 | `error`: "GitHub's hourly limit for public lookups was reached…" |
+| GitHub unreachable | 502 | `error`: "Couldn't reach GitHub right now…" |
+
+Unauthenticated GitHub allows ~60 requests/hour per server IP and each check uses 4, so roughly **15 checks/hour**.
+Fine for a demo; don't auto-run it on page load, only when the student clicks.
+
+### Store: `applyVerifiedSkills(skills, source?) → { skill, from, to }[]`
+```ts
+const raised = useSkillSetu.getState().applyVerifiedSkills(result.verifiedSkills, `github:${result.repo.fullName}`);
+// toast: raised.length ? `Verified ${raised.map(r => `${r.skill} → ${r.to}/5`).join(", ")}` : "No new levels — you're already verified at these levels"
+```
+- **Only raises** verified levels, never lowers (e.g. quiz React 3 + GitHub React 2 → stays 3). Matches existing
+  skills loosely ("ml-fundamentals" ~ "ML Fundamentals"). Accepts any `{ skill, level }[]`, so `GithubSkillEvidence[]` works directly.
+- Returns only the skills that went up (`from: null` = newly verified). Logs a `github_verified` activity (counts toward
+  the streak) and refreshes the AI coach. Calling it with nothing new changes nothing and logs nothing.
+- Unlike `gradeQuiz()`, it does **not** clear the gap report, so `/roadmap` and the dashboard stay visible. Suggest a
+  "Re-analyse my gaps" link to `/gaps` (the Re-analyse button there uses the new verified levels).
+- Let the student confirm before applying: show the list with evidence and an "Add to my verified skills" button.
+
+New types: `GithubRepoInfo`, `GithubSkillEvidence`, `GithubVerifyResult`; new `ActivityKind`: `github_verified`.
 
 ---
 

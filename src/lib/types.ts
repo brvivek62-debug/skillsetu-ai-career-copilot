@@ -158,6 +158,7 @@ export type ActivityKind =
   | "jd_matched"
   | "tasks_added"
   | "resume_imported"
+  | "github_verified"
   | "demo_loaded";
 
 export type ActivityEvent = {
@@ -231,4 +232,29 @@ export type PassportData = {
   streakDays: number;
   milestonesReached: { title: string; milestone: string }[];
   jdMatch: { matchPercent: number; roleTitle: string; at: string } | null; // latest JD match
+};
+
+/** Public repo metadata returned by POST /api/verify-github */
+export type GithubRepoInfo = {
+  fullName: string; // "owner/repo"
+  url: string; // https://github.com/owner/repo
+  description: string | null;
+  languages: { name: string; percent: number }[]; // by bytes, largest first
+  stars: number;
+  isFork: boolean;
+  isEmpty: boolean;
+  pushedAt: string | null; // ISO timestamp of last push
+};
+
+export type GithubSkillEvidence = {
+  skill: string; // one of the student's skills (their spelling)
+  level: Level; // 1–4 (repo evidence alone never proves 5)
+  evidence: string; // one sentence citing files / languages / README
+};
+
+/** POST /api/verify-github response */
+export type GithubVerifyResult = {
+  repo: GithubRepoInfo;
+  verifiedSkills: GithubSkillEvidence[]; // empty for an empty repo or when nothing is proven
+  summary: string;
 };

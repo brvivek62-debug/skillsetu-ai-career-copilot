@@ -75,6 +75,16 @@ export type SkillSetuActions = {
    */
   addTasksToRoadmap: (tasks: Task[]) => number | null;
   setJdMatch: (result: JDMatchResult, jobDescription: string) => void;
+  /**
+   * Raise verified skill levels from outside evidence (e.g. /api/verify-github). Never lowers a level.
+   * Matches existing verified skills loosely ("ML fundamentals" ~ "ml-fundamentals"). Does NOT clear the gap
+   * report (unlike gradeQuiz) so the roadmap stays visible; /gaps "Re-analyse" picks up the new levels.
+   * Returns only the skills that actually went up.
+   */
+  applyVerifiedSkills: (
+    skills: { skill: string; level: Level }[],
+    source?: string,
+  ) => { skill: string; from: Level | null; to: Level }[];
   addInterviewEntry: (entry: Omit<InterviewLogEntry, "id" | "at">) => string;
   setInterviewEvaluation: (entryId: string, evaluation: InterviewEvaluation) => void;
   setCoachInsight: (insight: CoachInsight, forTasksDone: number) => void;
@@ -249,6 +259,28 @@ export const useSkillSetu = create<SkillSetuStore>()(
           activity: [...s.activity, event("tasks_added", `${tasks.length}@w${res.week}`)],
         }));
         return res.week;
+      },
+
+      applyVerifiedSkills: (skills, source) => {
+        const verified = { ...get().verifiedSkills };
+        const raised: { skill: string; from: Level | null; to: Level }[] = [];
+        for (const { skill, level } of skills) {
+          const key = Object.keys(verified).find((k) => skillMatches(k, skill)) ?? skill;
+          const from = verified[key] ?? null;
+          const to = Math.max(0, Math.min(5, Math.round(level))) as Level;
+          if (from === null || to > from) {
+            verified[key] = to;
+            raised.push({ skill: key, from, to });
+          }
+        }
+        if (raised.length) {
+          set((s) => ({
+            verifiedSkills: verified,
+            coachInsight: null,
+            activity: [...s.activity, event("github_verified", source)],
+          }));
+        }
+        return raised;
       },
 
       setJdMatch: (result, jobDescription) =>

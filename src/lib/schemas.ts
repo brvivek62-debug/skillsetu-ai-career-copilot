@@ -248,3 +248,19 @@ export const JDMatchRequestSchema = z.object({
     .min(80, "Paste the full job description (at least a few lines).")
     .max(15_000, "That job description is too long — paste just the role and requirements."),
 });
+
+// ---------------- GitHub verification ----------------
+
+export const VerifyGithubRequestSchema = z.object({
+  repoUrl: z.string().trim().min(3, "Paste a GitHub repository link.").max(300),
+  profile: ProfileSchema,
+  verifiedSkills: VerifiedSkillsSchema,
+});
+
+export const VerifyGithubAIResponseSchema = z.object({
+  verifiedSkills: z
+    .array(z.object({ skill: Str, level: LevelSchema, evidence: Str }))
+    .max(15)
+    .default([]),
+  summary: Str,
+});
