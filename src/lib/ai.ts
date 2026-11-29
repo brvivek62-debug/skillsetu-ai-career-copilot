@@ -60,10 +60,22 @@ function friendly(err: unknown): AIError {
   return new AIError("Something went wrong talking to the AI. Please retry.", 502);
 }
 
-async function callOnce(model: string, system: string, prompt: string, temperature: number, timeoutMs: number): Promise<string> {
+/** Binary input sent alongside the prompt (e.g. a résumé PDF), base64-encoded. */
+export type InlineFile = { mimeType: string; data: string };
+
+async function callOnce(
+  model: string,
+  system: string,
+  prompt: string,
+  temperature: number,
+  timeoutMs: number,
+  files: InlineFile[] = [],
+): Promise<string> {
   const res = await getClient().models.generateContent({
     model,
-    contents: prompt,
+    contents: files.length
+      ? [{ role: "user", parts: [...files.map((f) => ({ inlineData: f })), { text: prompt }] }]
+      : prompt,
     config: {
       systemInstruction: system,
       responseMimeType: "application/json",
@@ -83,6 +95,7 @@ async function callWithFallback(
   temperature: number,
   deadline: number,
   startAt = 0,
+  files: InlineFile[] = [],
 ) {
   const list = models();
   let lastErr: unknown = new AIError("The AI took too long to respond. Please retry.", 504);
@@ -90,7 +103,7 @@ async function callWithFallback(
     const timeoutMs = Math.min(CALL_TIMEOUT_MS, deadline - Date.now());
     if (timeoutMs < MIN_CALL_MS) break; // out of time budget
     try {
-      return { text: await callOnce(list[i], system, prompt, temperature, timeoutMs), modelIndex: i };
+      return { text: await callOnce(list[i], system, prompt, temperature, timeoutMs, files), modelIndex: i };
     } catch (err) {
       lastErr = err;
       console.warn(`[ai] ${list[i]} failed: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`);
@@ -113,13 +126,16 @@ export async function generateJSON<T>(opts: {
   prompt: string;
   schema: ZodType<T>;
   temperature?: number;
+  /** Optional inline files (PDF etc.) sent before the prompt text. */
+  files?: InlineFile[];
 }): Promise<T> {
+  const files = opts.files ?? [];
   const temperature = opts.temperature ?? 0.5;
   const jsonSchema = JSON.stringify(z.toJSONSchema(opts.schema, { io: "input", unrepresentable: "any" }));
   const prompt = `${opts.prompt}\n\nReturn ONLY valid JSON (no markdown) matching this JSON Schema:\n${jsonSchema}`;
 
   const deadline = Date.now() + TOTAL_BUDGET_MS;
-  const first = await callWithFallback(opts.system, prompt, temperature, deadline);
+  const first = await callWithFallback(opts.system, prompt, temperature, deadline, 0, files);
   let problem: string;
   try {
     const parsed = opts.schema.safeParse(parseJSON(first.text));
@@ -131,7 +147,7 @@ export async function generateJSON<T>(opts: {
 
   // One repair attempt, starting from the model that answered.
   const fixPrompt = `${prompt}\n\nYour previous answer was:\n${first.text.slice(0, 6000)}\n\nFix the JSON to match this schema. Problems:\n${problem}`;
-  const second = await callWithFallback(opts.system, fixPrompt, temperature, deadline, first.modelIndex);
+  const second = await callWithFallback(opts.system, fixPrompt, temperature, deadline, first.modelIndex, files);
   try {
     const parsed = opts.schema.safeParse(parseJSON(second.text));
     if (parsed.success) return parsed.data;

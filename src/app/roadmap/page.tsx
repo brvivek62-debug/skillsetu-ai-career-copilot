@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Info, LayoutDashboard, RefreshCw, Trophy, X } from "lucide-react";
+import { ChevronDown, Info, LayoutDashboard, RefreshCw, SlidersHorizontal, Trophy, X } from "lucide-react";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,7 @@ import { useHasHydrated, useSkillSetu } from "@/lib/store";
 import type { Roadmap } from "@/lib/types";
 import { useAICall } from "@/lib/use-ai-call";
 import { caption, HandNote, NeedStep, PageHeader, sectionTitle } from "../_brain/NeedStep";
+import { ReplanDialog } from "../_brain/ReplanDialog";
 import { TaskRow } from "../_brain/TaskRow";
 
 const wk = (n: number) => String(n).padStart(2, "0");
@@ -34,6 +35,7 @@ export default function RoadmapPage() {
 
   const [toggled, setToggled] = useState<Record<number, boolean>>({});
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [replanOpen, setReplanOpen] = useState(false);
 
   const needsRoadmap = hydrated && !!profile && !!gap && (!roadmap || roadmap.role !== gap.role);
   const { loading, error, run } = useAICall(async () => {
@@ -67,6 +69,11 @@ export default function RoadmapPage() {
               >
                 <LayoutDashboard size={18} strokeWidth={1.75} />Dashboard
               </Link>
+              {summary.tasksDone < summary.tasksTotal && (
+                <Button variant="secondary" size="sm" onClick={() => setReplanOpen(true)} icon={<SlidersHorizontal size={18} strokeWidth={1.75} />}>
+                  I&apos;m behind / ahead — re-plan
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={() => setConfirmRegen(true)} icon={<RefreshCw size={18} strokeWidth={1.75} />}>Regenerate</Button>
             </>
           )
@@ -113,7 +120,7 @@ export default function RoadmapPage() {
             {roadmap.phases.map((phase, pi) => {
               const tasks = phase.weeks.flatMap((w) => w.tasks);
               const done = tasks.filter((t) => t.done).length;
-              const complete = tasks.length > 0 && done === tasks.length;
+              const complete = !phase.carriedForward && tasks.length > 0 && done === tasks.length;
               return (
                 <motion.li
                   key={`${phase.title}-${pi}`}
@@ -137,7 +144,7 @@ export default function RoadmapPage() {
                     <div className="mt-3">
                       <Badge variant={complete ? "success" : "muted"}>
                         <Trophy size={14} strokeWidth={1.75} />
-                        {complete ? "Milestone reached: " : "Milestone: "}
+                        {complete ? "Milestone reached: " : phase.carriedForward ? "Moved forward: " : "Milestone: "}
                         {phase.milestone}
                       </Badge>
                     </div>
@@ -192,6 +199,8 @@ export default function RoadmapPage() {
           </ol>
         </>
       )}
+
+      {replanOpen && <ReplanDialog onClose={() => setReplanOpen(false)} />}
 
       <Dialog open={confirmRegen} onClose={() => setConfirmRegen(false)} title="Regenerate your roadmap?" description="You'll get a fresh plan from your gap report. Ticked tasks will be cleared.">
         <div className="flex justify-end gap-2">

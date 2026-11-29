@@ -2,6 +2,8 @@
 import { z } from "zod";
 import type {
   CareerRec,
+  JDMatchResult,
+  ParsedResume,
   GapReport,
   Level,
   Profile,
@@ -9,6 +11,12 @@ import type {
   SkillGap,
   Task,
 } from "./types";
+
+export const ResumeProjectSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().trim().default(""),
+  skills: z.array(z.string().trim().min(1)).default([]),
+});
 
 /** Accepts any number (or numeric string) and clamps/rounds it into a 0–5 Level. */
 export const LevelSchema = z.coerce
@@ -32,6 +40,7 @@ export const ProfileSchema = z.object({
   goal: z.string().trim().default("Not sure"),
   hoursPerWeek: z.coerce.number().min(1).max(60).default(10),
   timelineWeeks: z.coerce.number().int().min(1).max(52).default(12),
+  projects: z.array(z.lazy(() => ResumeProjectSchema)).max(10).optional(),
 }) satisfies z.ZodType<Profile, unknown>;
 
 export const CareerRecSchema = z.object({
@@ -87,6 +96,7 @@ export const RoadmapSchema = z.object({
         weekEnd: z.coerce.number().int().min(1),
         focus: Str,
         milestone: Str,
+        carriedForward: z.boolean().optional(),
         weeks: z
           .array(
             z.object({
@@ -115,4 +125,126 @@ export const GapRequestSchema = z.object({
 export const RoadmapRequestSchema = z.object({
   profile: ProfileSchema,
   gap: GapReportSchema,
+});
+
+// ---------------- Phase 2 ----------------
+
+export const QuizQuestionSchema = z.object({
+  id: z.string().default(""),
+  skill: Str,
+  question: Str,
+  options: z.array(Str).length(4),
+  answerIndex: z.coerce.number().int().min(0).max(3),
+  explanation: Str,
+  difficulty: z.enum(["easy", "medium", "hard"]),
+});
+export const QuizResponseSchema = z.object({ questions: z.array(QuizQuestionSchema).min(8).max(16) });
+export const QuizRequestSchema = z.object({
+  profile: ProfileSchema,
+  selectedRole: Str,
+});
+
+export const ProjectIdeaSchema = z.object({
+  title: Str,
+  level: z.enum(["Beginner", "Intermediate", "Stretch"]),
+  problem: Str,
+  features: StrList.min(2),
+  stack: StrList.min(1),
+  skillsCovered: StrList.min(1),
+  estHours: z.coerce.number().transform((n) => Math.max(1, Math.round(n))),
+  steps: StrList.min(3),
+  resumeBullet: Str,
+  whyYou: Str,
+});
+export const ProjectsResponseSchema = z.object({ projects: z.array(ProjectIdeaSchema).min(3).max(4) });
+export const ProjectsRequestSchema = z.object({ profile: ProfileSchema, gap: GapReportSchema });
+
+/** What the AI returns for a re-plan: only the weeks from currentWeek onwards. */
+export const ReplanAIResponseSchema = z.object({
+  changeSummary: Str,
+  phases: RoadmapSchema.shape.phases,
+});
+export const ReplanRequestSchema = z.object({
+  profile: ProfileSchema,
+  gap: GapReportSchema,
+  roadmap: RoadmapSchema,
+  completedTaskIds: z.array(z.string()).default([]),
+  currentWeek: z.coerce.number().int().min(1),
+  note: z.string().trim().max(500).default(""),
+});
+
+export const InsightResponseSchema = z.object({ insight: Str, suggestedAction: Str });
+export const InsightRequestSchema = z.object({
+  profile: ProfileSchema,
+  role: Str,
+  progress: z.object({
+    percent: z.number(),
+    tasksDone: z.number(),
+    tasksTotal: z.number(),
+    hoursDone: z.number(),
+    hoursThisWeek: z.number(),
+    currentWeek: z.number(),
+    totalWeeks: z.number(),
+    planWeekByDate: z.number().nullable(),
+    streakDays: z.number(),
+    readiness: z.number(),
+    startReadiness: z.number(),
+    skills: z.array(z.object({ skill: z.string(), current: z.number(), required: z.number() })),
+    nextTasks: z.array(z.string()),
+    milestonesReached: z.array(z.string()),
+  }),
+});
+
+// ---------------- Résumé + JD match ----------------
+
+/** Empty strings from the model become undefined (field not found). */
+const OptStr = z
+  .string()
+  .trim()
+  .optional()
+  .nullable()
+  .transform((v) => (v ? v : undefined));
+
+export const ParsedResumeSchema = z.object({
+  name: OptStr,
+  degree: OptStr,
+  branch: OptStr,
+  year: OptStr,
+  college: OptStr,
+  skills: z.array(z.object({ name: Str, selfLevel: LevelSchema })).max(25).default([]),
+  interests: z.array(Str).max(12).default([]),
+  projects: z.array(ResumeProjectSchema).max(8).default([]),
+}) satisfies z.ZodType<ParsedResume, unknown>;
+
+/** ~3 MB PDF → ~4 MB base64; Vercel's request body limit is 4.5 MB. */
+export const MAX_RESUME_BASE64 = 4_000_000;
+
+export const ParseResumeRequestSchema = z.object({
+  fileBase64: z
+    .string()
+    .min(100, "The file looks empty.")
+    .max(MAX_RESUME_BASE64, "That PDF is too large — please upload one under 3 MB.")
+    .transform((v) => v.replace(/^data:[^;]+;base64,/, "")),
+  mimeType: z.literal("application/pdf").default("application/pdf"),
+});
+
+export const JDMatchResponseSchema = z.object({
+  matchPercent: Score100,
+  roleTitle: Str,
+  matchedSkills: z.array(Str),
+  missingSkills: z.array(
+    z.object({ skill: Str, importance: z.enum(["must-have", "nice-to-have"]), why: Str }),
+  ),
+  verdict: Str,
+  tasksToAdd: z.array(TaskSchema).max(8),
+}) satisfies z.ZodType<JDMatchResult, unknown>;
+
+export const JDMatchRequestSchema = z.object({
+  profile: ProfileSchema,
+  verifiedSkills: VerifiedSkillsSchema,
+  jobDescription: z
+    .string()
+    .trim()
+    .min(80, "Paste the full job description (at least a few lines).")
+    .max(15_000, "That job description is too long — paste just the role and requirements."),
 });

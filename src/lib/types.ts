@@ -20,7 +20,11 @@ export type Profile = {
   goal: string; // a role, or "Not sure"
   hoursPerWeek: number; // e.g. 10
   timelineWeeks: number; // e.g. 12
+  /** Optional: projects the student already built (e.g. imported from a résumé). */
+  projects?: ResumeProject[];
 };
+
+export type ResumeProject = { title: string; description: string; skills: string[] };
 
 export type CareerRec = {
   role: string;
@@ -82,6 +86,8 @@ export type RoadmapPhase = {
   focus: string;
   milestone: string;
   weeks: RoadmapWeek[];
+  /** Set by re-plan when unfinished work from this phase was moved to later weeks (milestone not reached). */
+  carriedForward?: boolean;
 };
 
 export type Roadmap = {
@@ -169,3 +175,34 @@ export type RoleInfo = { title: string; oneLiner: string; coreSkills: string[] }
 
 /** Shape of every API error response: { error: string } with non-2xx status. */
 export type ApiError = { error: string };
+
+/** POST /api/parse-resume response: only the fields found in the résumé (merge into the onboarding form). */
+export type ParsedResume = {
+  name?: string;
+  degree?: string;
+  branch?: string;
+  year?: string;
+  college?: string;
+  skills: ProfileSkill[]; // selfLevel estimated from evidence in the résumé
+  interests: string[];
+  projects: ResumeProject[];
+};
+
+export type JDMissingSkill = { skill: string; importance: "must-have" | "nice-to-have"; why: string };
+
+/** POST /api/jd-match response */
+export type JDMatchResult = {
+  matchPercent: number; // 0–100
+  roleTitle: string;
+  matchedSkills: string[];
+  missingSkills: JDMissingSkill[];
+  verdict: string;
+  tasksToAdd: Task[];
+};
+
+/** projectReadyDate() result for the what-if hours slider */
+export type ReadyEstimate = {
+  remainingHours: number;
+  weeksNeeded: number;
+  readyDate: string; // ISO date (yyyy-mm-dd)
+};

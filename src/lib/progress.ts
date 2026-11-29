@@ -1,5 +1,5 @@
 // Pure progress / readiness / streak calculations (safe on client and server).
-import type { ActivityEvent, GapReport, Level, Roadmap, Task } from "./types";
+import type { ActivityEvent, GapReport, Level, Roadmap, RoadmapPhase, RoadmapWeek, Task } from "./types";
 
 export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -18,32 +18,42 @@ export function allTasks(roadmap: Roadmap | null): (Task & { week: number })[] {
 
 /**
  * Make an AI roadmap safe to use: sort phases/weeks, assign stable unique task ids,
- * and scale task hours so no week exceeds hoursPerWeek.
- * `doneIds` preserves completed tasks across a re-plan.
+ * and scale open-task hours so no week exceeds hoursPerWeek.
+ * Tasks whose id is in `doneIds` keep their id, hours and done flag (used by re-plan);
+ * the remaining open tasks share whatever hours are left in that week.
  */
 export function normalizeRoadmap(
   roadmap: Roadmap,
   hoursPerWeek: number,
   opts: { doneIds?: Set<string> } = {},
 ): Roadmap {
+  const doneIds = opts.doneIds ?? new Set<string>();
   const seen = new Set<string>();
   const phases = [...roadmap.phases]
     .sort((a, b) => a.weekStart - b.weekStart)
     .map((p) => ({
       ...p,
+      // The UI numbers phases itself; drop "Phase 2:" / "Phase 2 -" prefixes the model adds.
+      title: p.title.replace(/^\s*phase\s*\d+\s*[:.\-–—]\s*/i, "") || p.title,
       weeks: [...p.weeks]
         .sort((a, b) => a.week - b.week)
         .map((w) => {
-          const total = w.tasks.reduce((s, t) => s + t.estHours, 0);
-          const scale = total > hoursPerWeek ? hoursPerWeek / total : 1;
+          const isDone = (t: Task) => !!t.id && doneIds.has(t.id);
+          const doneHours = w.tasks.filter(isDone).reduce((s, t) => s + t.estHours, 0);
+          const openTotal = w.tasks.filter((t) => !isDone(t)).reduce((s, t) => s + t.estHours, 0);
+          const budget = Math.max(0, hoursPerWeek - doneHours);
+          const scale = openTotal > budget ? budget / Math.max(openTotal, 0.5) : 1;
           const tasks = w.tasks.map((t, i) => {
-            let id = t.id && !seen.has(t.id) ? t.id : `w${w.week}-t${i + 1}`;
-            while (seen.has(id)) id = `${id}x`;
+            if (isDone(t)) {
+              seen.add(t.id);
+              return { ...t, done: true };
+            }
+            let id = t.id && !seen.has(t.id) && !doneIds.has(t.id) ? t.id : `w${w.week}-t${i + 1}`;
+            while (seen.has(id) || doneIds.has(id)) id = `${id}x`;
             seen.add(id);
-            const done = opts.doneIds ? opts.doneIds.has(id) : false;
             // Floor to 0.5h steps so the scaled week stays within the budget.
             const estHours = scale < 1 ? Math.max(0.5, Math.floor(t.estHours * scale * 2) / 2) : t.estHours;
-            return { ...t, id, estHours, done };
+            return { ...t, id, estHours, done: false };
           });
           return { ...w, tasks };
         }),
@@ -75,7 +85,7 @@ export function progressSummary(roadmap: Roadmap | null, activity: ActivityEvent
   const currentWeek = open[0]?.week ?? totalWeeks;
   const milestonesReached =
     roadmap?.phases
-      .filter((p) => p.weeks.every((w) => w.tasks.every((t) => t.done)))
+      .filter((p) => !p.carriedForward && p.weeks.every((w) => w.tasks.every((t) => t.done)))
       .map((p) => ({ title: p.title, milestone: p.milestone })) ?? [];
   return {
     percent: tasks.length ? Math.round((done.length / tasks.length) * 100) : 0,
@@ -174,4 +184,72 @@ export function hoursThisWeek(roadmap: Roadmap | null, activity: ActivityEvent[]
     .filter((t) => t.done && (lastDoneAt.get(t.id) ?? 0) >= since)
     .reduce((s, t) => s + t.estHours, 0);
   return Math.round(hours * 10) / 10;
+}
+
+/**
+ * Merge an AI re-plan into the old roadmap:
+ * - weeks before `currentWeek` keep only their completed tasks (unfinished ones were handed to the AI to carry forward);
+ * - weeks from `currentWeek` come from the AI, with any already-completed tasks of that week kept on top;
+ * - new task ids are prefixed so they never collide with completed ones; hours are re-fitted per week.
+ */
+export function mergeReplan(
+  old: Roadmap,
+  aiPhases: RoadmapPhase[],
+  currentWeek: number,
+  doneIds: Set<string>,
+  hoursPerWeek: number,
+  idPrefix: string,
+): Roadmap {
+  const totalWeeks = old.totalWeeks;
+  const doneByWeek = new Map<number, Task[]>();
+  for (const w of old.phases.flatMap((p) => p.weeks)) {
+    const done = w.tasks.filter((t) => doneIds.has(t.id)).map((t) => ({ ...t, done: true }));
+    if (done.length) doneByWeek.set(w.week, [...(doneByWeek.get(w.week) ?? []), ...done]);
+  }
+
+  const kept: RoadmapPhase[] = old.phases
+    .map((p) => ({
+      ...p,
+      carriedForward: p.carriedForward || p.weeks.some((w) => w.tasks.some((t) => !doneIds.has(t.id))),
+      weekEnd: Math.min(p.weekEnd, currentWeek - 1),
+      weeks: p.weeks
+        .filter((w) => w.week < currentWeek)
+        .map((w) => ({ ...w, tasks: doneByWeek.get(w.week) ?? [] }))
+        .filter((w) => w.tasks.length > 0),
+    }))
+    .filter((p) => p.weeks.length > 0);
+
+  const fresh: RoadmapPhase[] = aiPhases
+    .map((p) => ({
+      ...p,
+      weekStart: Math.max(p.weekStart, currentWeek),
+      weekEnd: Math.min(p.weekEnd, totalWeeks),
+      weeks: p.weeks
+        .filter((w) => w.week >= currentWeek && w.week <= totalWeeks)
+        .map((w): RoadmapWeek => ({
+          ...w,
+          tasks: [
+            ...(doneByWeek.get(w.week) ?? []),
+            ...w.tasks.map((t, i) => ({ ...t, id: `${idPrefix}-w${w.week}-t${i + 1}`, done: false })),
+          ],
+        })),
+    }))
+    .filter((p) => p.weeks.length > 0);
+
+  // Completed tasks in future weeks the AI didn't mention: keep them in a matching (or the last) phase.
+  for (const [week, tasks] of doneByWeek) {
+    if (week < currentWeek || fresh.some((p) => p.weeks.some((w) => w.week === week))) continue;
+    const target = fresh.find((p) => week >= p.weekStart && week <= p.weekEnd) ?? fresh[fresh.length - 1];
+    if (target) target.weeks.push({ week, theme: "Completed early", tasks });
+  }
+
+  return normalizeRoadmap({ ...old, phases: [...kept, ...fresh] }, hoursPerWeek, { doneIds });
+}
+
+/** Which plan week the student "should" be in by calendar, from when the current roadmap was created. */
+export function planWeekByDate(activity: ActivityEvent[], totalWeeks: number, now = new Date()): number | null {
+  const start = [...activity].reverse().find((e) => e.kind === "roadmap_generated" || e.kind === "demo_loaded");
+  if (!start) return null;
+  const days = Math.floor((now.getTime() - new Date(start.at).getTime()) / 86_400_000);
+  return Math.min(totalWeeks, Math.max(1, Math.floor(days / 7) + 1));
 }

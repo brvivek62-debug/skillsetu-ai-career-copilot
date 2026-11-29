@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, Clock, Flame, ListChecks, Map as MapIcon, Sparkles, Target, Trophy } from "lucide-react";
+import { ArrowRight, Clock, Flame, ListChecks, Map as MapIcon, Target, Trophy } from "lucide-react";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Card } from "@/components/ui/Card";
@@ -10,6 +10,7 @@ import { AILoadingState } from "@/components/ui/Skeleton";
 import { hoursThisWeek, liveReadiness, liveSkills, progressSummary } from "@/lib/progress";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
 import { caption, cardTitle, NeedStep, PageHeader, sectionTitle } from "../_brain/NeedStep";
+import { CoachCard } from "../_brain/CoachCard";
 import { SkillRadar } from "../_brain/SkillRadar";
 import { TaskRow } from "../_brain/TaskRow";
 
@@ -123,12 +124,9 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <Card className="mt-4 border-l-[3px] border-l-primary">
-        <h2 className={`flex items-center gap-2 ${cardTitle}`}>
-          <Sparkles size={18} strokeWidth={1.75} className="text-on-surface" />AI Coach
-        </h2>
-        <p className="mt-2 text-[15px] leading-[1.6]">{coach}</p>
-      </Card>
+      <div className="mt-4">
+        <CoachCard fallback={coach} />
+      </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

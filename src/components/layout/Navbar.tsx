@@ -16,6 +16,7 @@ import {
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
+import { JourneyStepper } from "@/components/layout/JourneyStepper";
 
 const APP_NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -201,6 +202,7 @@ export function Navbar({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+          <JourneyStepper />
           {children}
         </main>
       </div>

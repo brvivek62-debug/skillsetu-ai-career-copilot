@@ -11,6 +11,7 @@ import type {
   ActivityEvent,
   ActivityKind,
   CareerRec,
+  CoachInsight,
   GapReport,
   InterviewEvaluation,
   InterviewLogEntry,
@@ -38,6 +39,8 @@ export type SkillSetuState = {
   projects: ProjectIdea[];
   interviewLog: InterviewLogEntry[];
   activity: ActivityEvent[];
+  /** Last AI coach insight + the tasksDone count it was generated for (re-fetch when progress changes). */
+  coachInsight: (CoachInsight & { forTasksDone: number; at: string }) | null;
   isDemo: boolean;
 };
 
@@ -62,6 +65,7 @@ export type SkillSetuActions = {
   addProjectToRoadmap: (project: ProjectIdea) => void;
   addInterviewEntry: (entry: Omit<InterviewLogEntry, "id" | "at">) => string;
   setInterviewEvaluation: (entryId: string, evaluation: InterviewEvaluation) => void;
+  setCoachInsight: (insight: CoachInsight, forTasksDone: number) => void;
   logActivity: (kind: ActivityKind, detail?: string) => void;
   resetAll: () => void;
   /** Loads demo student "Case A" (profile, careers, gap, roadmap, projects) — no API call. */
@@ -83,6 +87,7 @@ const initialState: SkillSetuState = {
   projects: [],
   interviewLog: [],
   activity: [],
+  coachInsight: null,
   isDemo: false,
 };
 
@@ -96,17 +101,26 @@ const event = (kind: ActivityKind, detail?: string): ActivityEvent => ({
   detail,
 });
 
-/** Quiz score per skill -> 0–5 level. */
+const DIFF_WEIGHT = { easy: 1, medium: 2, hard: 3 } as const;
+/** Highest level a skill can be verified at, given the hardest question asked for it. */
+const DIFF_CAP = { easy: 3, medium: 4, hard: 5 } as const;
+
+/**
+ * Quiz score per skill -> 0–5 level. Harder questions count more, and the level is capped
+ * by the hardest difficulty asked (3 easy answers right = 3/5, not 5/5).
+ */
 export function gradeQuizAnswers(quiz: QuizQuestion[], answers: QuizAnswers): VerifiedSkills {
-  const tally: Record<string, { right: number; total: number }> = {};
+  const tally: Record<string, { got: number; max: number; cap: number }> = {};
   for (const q of quiz) {
-    const t = (tally[q.skill] ??= { right: 0, total: 0 });
-    t.total += 1;
-    if (answers[q.id] === q.answerIndex) t.right += 1;
+    const t = (tally[q.skill] ??= { got: 0, max: 0, cap: 0 });
+    const w = DIFF_WEIGHT[q.difficulty];
+    t.max += w;
+    t.cap = Math.max(t.cap, DIFF_CAP[q.difficulty]);
+    if (answers[q.id] === q.answerIndex) t.got += w;
   }
   const out: VerifiedSkills = {};
-  for (const [skill, { right, total }] of Object.entries(tally)) {
-    out[skill] = Math.round((right / Math.max(total, 1)) * 5) as Level;
+  for (const [skill, { got, max, cap }] of Object.entries(tally)) {
+    out[skill] = Math.round((got / Math.max(max, 1)) * cap) as Level;
   }
   return out;
 }
@@ -172,6 +186,7 @@ export const useSkillSetu = create<SkillSetuStore>()(
         set((s) => ({
           roadmap,
           lastChangeSummary: changeSummary ?? null,
+          coachInsight: null,
           activity: [
             ...s.activity,
             event(changeSummary ? "roadmap_replanned" : "roadmap_generated", roadmap.role),
@@ -239,6 +254,9 @@ export const useSkillSetu = create<SkillSetuStore>()(
         set((s) => ({
           interviewLog: s.interviewLog.map((e) => (e.id === entryId ? { ...e, evaluation } : e)),
         })),
+
+      setCoachInsight: (insight, forTasksDone) =>
+        set({ coachInsight: { ...insight, forTasksDone, at: new Date().toISOString() } }),
 
       logActivity: (kind, detail) => set((s) => ({ activity: [...s.activity, event(kind, detail)] })),
 
