@@ -128,7 +128,9 @@ export type InterviewQuestion = {
 };
 
 export type InterviewEvaluation = {
-  score: number; // 0–10
+  score: number; // 0–10 (integer)
+  strengths: string[]; // what was good in the answer
+  /** Same array as `strengths` (kept so existing UI that reads `good` keeps working). */
   good: string[];
   improve: string[];
   modelAnswer: string;

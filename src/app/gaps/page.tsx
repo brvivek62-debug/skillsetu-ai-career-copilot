@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { useToast } from "@/components/ui/Toast";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { AILoadingState } from "@/components/ui/Skeleton";
 import { postJSON } from "@/lib/api";
+import { withArticle } from "@/lib/text";
 import { skillMatches } from "@/lib/progress";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
-import type { GapReport, Level, SkillGap, VerifiedSkills } from "@/lib/types";
+import type { GapReport, GithubSkillEvidence, GithubVerifyResult, SkillGap } from "@/lib/types";
 import { useAICall } from "@/lib/use-ai-call";
 import { caption, cardTitle, HandNote, NeedStep, PageHeader, sectionTitle } from "../_brain/NeedStep";
 import { CHART, SkillRadar } from "../_brain/SkillRadar";
@@ -27,6 +29,8 @@ const STATUS: Record<SkillGap["status"], { label: string; variant: BadgeVariant 
   strong: { label: "Strong", variant: "success" },
 };
 const STATUS_ORDER = { missing: 0, partial: 1, strong: 2 } as const;
+/** Public example repo offered when a check fails (a real repo, so the result is genuine). */
+const DEMO_REPO_URL = "https://github.com/vercel/next-learn";
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 
 function LevelBar({ current, required }: { current: number; required: number }) {
@@ -52,57 +56,61 @@ export default function GapsPage() {
   const profile = useSkillSetu((s) => s.profile);
   const selectedRole = useSkillSetu((s) => s.selectedRole);
   const verifiedSkills = useSkillSetu((s) => s.verifiedSkills);
-  const setVerifiedSkills = useSkillSetu((s) => s.setVerifiedSkills);
   const gap = useSkillSetu((s) => s.gap);
   const setGap = useSkillSetu((s) => s.setGap);
 
   const [repoUrl, setRepoUrl] = useState("");
   const [ghLoading, setGhLoading] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
-  const [ghResults, setGhResults] = useState<{ skill: string; level: Level; evidence: string }[]>([]);
+  const [ghResults, setGhResults] = useState<GithubSkillEvidence[]>([]);
+  const [ghSummary, setGhSummary] = useState<string | null>(null);
+  const applyVerifiedSkills = useSkillSetu((s) => s.applyVerifiedSkills);
+  const { toast } = useToast();
 
-  const applyVerified = (items: { skill: string; level: Level; evidence: string }[]) => {
-    const nextVerified: VerifiedSkills = { ...verifiedSkills };
-    for (const item of items) {
-      nextVerified[item.skill] = item.level;
-    }
-    const storeWithApply = useSkillSetu.getState() as unknown as {
-      applyVerifiedSkills?: (skills: VerifiedSkills) => void;
-    };
-    if (typeof storeWithApply.applyVerifiedSkills === "function") {
-      storeWithApply.applyVerifiedSkills(nextVerified);
-    } else {
-      setVerifiedSkills(nextVerified);
-    }
-    if (gap) {
+  const applyVerified = (items: GithubSkillEvidence[], source: string) => {
+    // Store action: only raises verified levels, returns what actually went up.
+    const raised = applyVerifiedSkills(items, source);
+    // Reflect raised levels in the current gap report right away (radar + rows), without a new AI call.
+    if (gap && raised.length) {
       const updatedGaps = gap.gaps.map((g) => {
-        const hit = items.find((item) => skillMatches(item.skill, g.skill));
-        if (!hit || hit.level <= g.currentLevel) return g;
+        const hit = raised.find((r) => skillMatches(r.skill, g.skill));
+        if (!hit || hit.to <= g.currentLevel) return g;
         const status: SkillGap["status"] =
-          hit.level >= g.requiredLevel ? "strong" : hit.level <= 1 ? "missing" : "partial";
-        return { ...g, currentLevel: hit.level, status };
+          hit.to >= g.requiredLevel ? "strong" : hit.to <= 1 ? "missing" : "partial";
+        return { ...g, currentLevel: hit.to, status };
       });
       setGap({ ...gap, gaps: updatedGaps });
     }
+    toast(
+      raised.length
+        ? `Verified ${raised.map((r) => `${r.skill} → ${r.to}/5`).join(", ")}`
+        : "No new levels — you're already verified at these levels or higher.",
+      raised.length ? "success" : "info",
+    );
   };
 
   const handleVerifyGithub = async () => {
     if (!repoUrl.trim() || !profile || !selectedRole) return;
     setGhLoading(true);
     setGhError(null);
+    setGhSummary(null);
+    setGhResults([]);
     try {
-      const res = await postJSON<{
-        verified?: { skill: string; level: Level; evidence: string }[];
-        skills?: { skill: string; level: Level; evidence: string }[];
-      }>("/api/github-verify", {
+      const res = await postJSON<GithubVerifyResult>("/api/verify-github", {
         repoUrl: repoUrl.trim(),
         profile,
-        selectedRole,
+        verifiedSkills,
       });
-      const items = res.verified ?? res.skills ?? [];
-      setGhResults(items);
-      if (items.length > 0) applyVerified(items);
+      if (res.repo.isEmpty) {
+        // Empty repo: nothing to verify — show it as an error state with the server's explanation.
+        setGhError(res.summary);
+        return;
+      }
+      setGhResults(res.verifiedSkills);
+      setGhSummary(res.summary);
+      if (res.verifiedSkills.length > 0) applyVerified(res.verifiedSkills, `github:${res.repo.fullName}`);
     } catch (err) {
+      // 404 / private repo, bad URL, rate limit, network: the API returns a friendly message.
       setGhError(err instanceof Error ? err.message : "Couldn't verify that GitHub repository.");
     } finally {
       setGhLoading(false);
@@ -152,7 +160,7 @@ export default function GapsPage() {
       {error && !loading ? (
         <ErrorState title="We couldn't analyse your skill gaps" message={error} onRetry={run} />
       ) : !ready ? (
-        <AILoadingState cards={3} messages={["Reading your skills…", `Checking what a ${selectedRole} needs…`, "Comparing your levels…"]} />
+        <AILoadingState cards={3} messages={["Reading your skills…", `Checking what ${withArticle(selectedRole)} needs…`, "Comparing your levels…"]} />
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-5">
@@ -221,17 +229,13 @@ export default function GapsPage() {
                 message={ghError}
                 onRetry={handleVerifyGithub}
                 onUseDemo={() => {
-                  const demoItem: { skill: string; level: Level; evidence: string } = {
-                    skill: gap.gaps[0]?.skill ?? "Python",
-                    level: 3,
-                    evidence: "Verified components & tests in repository",
-                  };
-                  setGhResults([demoItem]);
+                  // Never fake a verification: offer a real public example repo to try instead.
+                  setRepoUrl(DEMO_REPO_URL);
                   setGhError(null);
-                  applyVerified([demoItem]);
                 }}
               />
             )}
+            {ghSummary && !ghError && <p className={caption}>{ghSummary}</p>}
             {ghResults.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {ghResults.map((item) => (

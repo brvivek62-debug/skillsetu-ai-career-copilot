@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { postJSON } from "@/lib/api";
+import { withArticle } from "@/lib/text";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
 import type {
   InterviewEvaluation,
@@ -53,7 +54,7 @@ function demoQuestionsFor(role: string, type: InterviewType): InterviewQuestion[
     {
       id: "demo-q1",
       type,
-      question: `Walk me through a technical problem you solved recently that prepares you for a ${role} internship.`,
+      question: `Walk me through a technical problem you solved recently that prepares you for ${withArticle(role)} internship.`,
       hint: "Use STAR: context, your exact implementation choice, trade-off, and measurable outcome.",
     },
     {
@@ -65,7 +66,7 @@ function demoQuestionsFor(role: string, type: InterviewType): InterviewQuestion[
     {
       id: "demo-q3",
       type,
-      question: `If you had to learn an unfamiliar tool on the job in your first week as a ${role}, how would you approach it?`,
+      question: `If you had to learn an unfamiliar tool on the job in your first week as ${withArticle(role)}, how would you approach it?`,
       hint: "Show structured learning: docs, minimal prototype, tests, and asking targeted questions.",
     },
     {
@@ -90,6 +91,7 @@ export default function InterviewPage() {
   const profile = useSkillSetu((s) => s.profile);
   const selectedRole = useSkillSetu((s) => s.selectedRole);
   const projects = useSkillSetu((s) => s.projects);
+  const verifiedSkills = useSkillSetu((s) => s.verifiedSkills);
   const interviewLog = useSkillSetu((s) => s.interviewLog);
   const addInterviewEntry = useSkillSetu((s) => s.addInterviewEntry);
   const setInterviewEvaluation = useSkillSetu((s) => s.setInterviewEvaluation);
@@ -121,6 +123,7 @@ export default function InterviewPage() {
         profile,
         selectedRole,
         projects,
+        verifiedSkills,
       });
       const list = Array.isArray(res) ? res : res.questions;
       if (!list || list.length === 0) {
@@ -129,7 +132,11 @@ export default function InterviewPage() {
       setQuestions(list);
       setActiveIndex(0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate interview questions.");
+      // Fallback: keep the student practising with sample questions when the AI is unavailable.
+      const reason = err instanceof Error ? err.message : "The AI is unavailable.";
+      setQuestions(demoQuestionsFor(selectedRole, interviewType));
+      setActiveIndex(0);
+      toast(`${reason} Showing sample questions instead — tap "New question set" to retry.`, "warning");
     } finally {
       setLoadingQuestions(false);
     }

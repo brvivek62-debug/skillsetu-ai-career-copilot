@@ -264,3 +264,48 @@ export const VerifyGithubAIResponseSchema = z.object({
     .default([]),
   summary: Str,
 });
+
+// ---------------- Interview ----------------
+
+const InterviewTypeSchema = z.enum(["Technical", "HR", "Project discussion"]);
+
+/** Suggested projects the page may pass along (only the fields the prompt uses). */
+const InterviewProjectSchema = z.object({
+  title: Str,
+  level: z.string().optional(),
+  skillsCovered: z.array(z.string()).default([]),
+  stack: z.array(z.string()).default([]),
+});
+
+export const InterviewRequestSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("questions"),
+    type: InterviewTypeSchema.default("Technical"),
+    profile: ProfileSchema,
+    selectedRole: Str,
+    projects: z.array(InterviewProjectSchema).max(6).default([]),
+    verifiedSkills: VerifiedSkillsSchema,
+  }),
+  z.object({
+    mode: z.literal("evaluate"),
+    type: InterviewTypeSchema.default("Technical"),
+    question: z.string().trim().min(5).max(800),
+    answer: z.string().trim().min(15, "Write a fuller answer (at least 15 characters).").max(5000, "That answer is too long — keep it under 5,000 characters."),
+    profile: ProfileSchema,
+    selectedRole: Str,
+  }),
+]);
+
+export const InterviewQuestionsAISchema = z.object({
+  questions: z
+    .array(z.object({ question: Str, hint: Str }))
+    .min(5)
+    .max(7),
+});
+
+export const InterviewEvaluationAISchema = z.object({
+  score: z.coerce.number().transform((n) => Math.max(0, Math.min(10, Math.round(n)))),
+  strengths: z.array(Str).max(4).default([]),
+  improve: z.array(Str).min(1).max(4),
+  modelAnswer: Str,
+});
