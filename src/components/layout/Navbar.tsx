@@ -212,16 +212,16 @@ export function Navbar({ children }: { children: React.ReactNode }) {
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] px-1 py-1.5 flex items-center justify-around overflow-x-auto"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 flex items-center gap-1 overflow-x-auto"
       >
-        {APP_NAV.slice(0, 5).map((item) => {
+        {APP_NAV.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 rounded-[10px] px-2.5 py-1.5 text-[11px] font-medium ${
+              className={`shrink-0 flex flex-col items-center gap-0.5 rounded-[10px] px-2.5 py-1.5 text-[11px] font-medium ${
                 active
                   ? "bg-[var(--primary-soft)] text-[var(--ink)]"
                   : "text-[var(--muted)]"

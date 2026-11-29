@@ -169,128 +169,129 @@ export default function LandingPage() {
   return (
     <PageTransition>
       <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[100px] py-12 sm:py-20 space-y-20 sm:space-y-24">
-        {/* Hero */}
-        <section className="max-w-5xl space-y-6">
-          <p className="font-hand text-[32px] leading-[1.2] tracking-[-0.03em] text-[var(--secondary)]">
-            a plan built around you
-          </p>
+        {/* Hero: 2-column on desktop (copy left, product preview right) */}
+        <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <p className="font-hand text-[32px] leading-[1.2] tracking-[-0.03em] text-[var(--secondary)]">
+              a plan built around you
+            </p>
 
-          <h1 className="font-display text-[56px] sm:text-[88px] lg:text-[120px] text-[var(--ink)]">
-            FROM CONFUSED
-            <br />
-            TO CAREER-READY.
-          </h1>
+            <h1 className="font-display text-[56px] sm:text-[80px] xl:text-[104px] text-[var(--ink)]">
+              FROM CONFUSED
+              <br />
+              TO CAREER-READY.
+            </h1>
 
-          <p className="max-w-2xl text-[18px] leading-[1.6] text-[var(--muted)]">
-            SkillSetu turns your degree, interests, and weekly hours into a clear tech career
-            direction, verified skill-gap radar, and week-by-week roadmap.
-          </p>
+            <p className="max-w-xl text-[18px] leading-[1.6] text-[var(--muted)]">
+              SkillSetu turns your degree, interests, and weekly hours into a clear tech career
+              direction, verified skill-gap radar, and week-by-week roadmap.
+            </p>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-            <Link href="/onboarding">
-              <Button
-                variant="primary"
-                size="lg"
-                className="w-full sm:w-auto"
-                icon={<ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-              >
-                Get started
-              </Button>
-            </Link>
-
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={handleTryDemo}
-              className="w-full sm:w-auto"
-              icon={<UserCheck className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-            >
-              Try with a demo student
-            </Button>
-
-            {hydrated && profile && (
-              <Link
-                href="/dashboard"
-                className="sm:ml-2 text-[14px] font-medium text-[var(--secondary)] hover:underline text-center"
-              >
-                Continue as {profile.name} →
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+              <Link href="/onboarding">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="w-full sm:w-auto"
+                  icon={<ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+                >
+                  Get started
+                </Button>
               </Link>
-            )}
-          </div>
-        </section>
 
-        {/* Real product preview card */}
-        <section aria-label="Product preview">
-          <Card variant="elevated" padding="lg" className="bg-[var(--surface)]">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[var(--border)]">
-              <div className="space-y-1">
-                <span className="font-mono-num text-[12px] uppercase tracking-wider text-[var(--muted)]">
-                  LIVE WORKSPACE PREVIEW · CASE A
-                </span>
-                <h2 className="text-[22px] font-medium tracking-[-0.02em] text-[var(--ink)]">
-                  AI/ML Engineer — 12-week plan (10 hrs/week)
-                </h2>
-              </div>
-              <Badge variant="accent">B.Tech CSE · 2nd Year</Badge>
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={handleTryDemo}
+                className="w-full sm:w-auto"
+                icon={<UserCheck className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+              >
+                Try with a demo student
+              </Button>
             </div>
 
-            <div className="grid gap-8 pt-6 lg:grid-cols-12 items-center">
-              {/* Readiness ring */}
-              <div className="lg:col-span-3 flex flex-col items-center text-center space-y-2">
-                <ProgressRing value={62} size={124} strokeWidth={10} sublabel="Readiness" />
-                <p className="text-[13px] text-[var(--muted)]">
-                  Strong in Python · Focus on Statistics
-                </p>
+            {hydrated && profile && (
+              <div>
+                <Link
+                  href="/dashboard"
+                  className="text-[14px] font-medium text-[var(--secondary)] hover:underline"
+                >
+                  Continue as {profile.name} →
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Real product preview card on the right */}
+          <div className="lg:col-span-5" aria-label="Product preview">
+            <Card variant="elevated" padding="md" className="bg-[var(--surface)] space-y-5">
+              <div className="flex items-center justify-between gap-2 pb-4 border-b border-[var(--border)]">
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--muted)]">
+                    LIVE PREVIEW · CASE A
+                  </span>
+                  <h2 className="text-[16px] font-semibold text-[var(--ink)]">
+                    AI/ML Engineer · 12 wks
+                  </h2>
+                </div>
+                <Badge variant="accent">B.Tech CSE</Badge>
               </div>
 
-              {/* Radar snapshot */}
-              <div className="lg:col-span-4 flex flex-col items-center">
-                <PreviewRadar />
-                <div className="mt-2 flex items-center gap-4 text-[12px] text-[var(--muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[var(--primary)]" />
-                    Current
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-0.5 w-3 border-t-2 border-dashed border-[var(--secondary)]" />
-                    Required
-                  </span>
+              <div className="grid grid-cols-2 gap-4 items-center">
+                <div className="flex flex-col items-center text-center space-y-1.5">
+                  <ProgressRing value={62} size={100} strokeWidth={8} sublabel="Readiness" />
+                  <p className="text-[12px] text-[var(--muted)]">
+                    Strong in Python
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center">
+                  <PreviewRadar />
+                  <div className="mt-1 flex items-center gap-3 text-[11px] text-[var(--muted)]">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-[var(--primary)]" />
+                      Now
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-0.5 w-2.5 border-t-2 border-dashed border-[var(--secondary)]" />
+                      Req
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Next 3 tasks */}
-              <div className="lg:col-span-5 space-y-3">
+              <div className="space-y-2 pt-2 border-t border-[var(--border)]">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[16px] font-semibold text-[var(--ink)]">Up next this week</h3>
-                  <span className="font-mono-num text-[12px] text-[var(--muted)]">WK 01</span>
+                  <h3 className="text-[14px] font-semibold text-[var(--ink)]">Up next</h3>
+                  <span className="font-mono text-[11px] text-[var(--muted)]">WK 01</span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {PREVIEW_TASKS.map((t) => {
                     const Icon =
                       t.type === "learn" ? BookOpen : t.type === "practice" ? Dumbbell : Hammer;
                     return (
                       <div
                         key={t.title}
-                        className="flex items-center gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--subtle-bg)] px-3.5 py-2.5"
+                        className="flex items-center gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--subtle-bg)] px-3 py-2"
                       >
                         <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border ${
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border ${
                             t.done
                               ? "bg-[var(--success-bg)] border-[#C5EBD3] text-[var(--success)]"
                               : "bg-[var(--surface)] border-[var(--border)]"
                           }`}
                         >
-                          {t.done && <Check className="h-3.5 w-3.5" strokeWidth={2} />}
+                          {t.done && <Check className="h-3 w-3" strokeWidth={2} />}
                         </span>
-                        <Icon className="h-[16px] w-[16px] shrink-0 text-[var(--muted)]" strokeWidth={1.75} />
+                        <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" strokeWidth={1.75} />
                         <span
-                          className={`flex-1 text-[14px] ${
+                          className={`flex-1 truncate text-[13px] ${
                             t.done ? "line-through text-[var(--muted)]" : "text-[var(--ink)]"
                           }`}
                         >
                           {t.title}
                         </span>
-                        <span className="font-mono-num text-[12px] text-[var(--muted)]">
+                        <span className="font-mono text-[11px] text-[var(--muted)]">
                           {t.hours}
                         </span>
                       </div>
@@ -298,8 +299,8 @@ export default function LandingPage() {
                   })}
                 </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          </div>
         </section>
 
         {/* 3-step How it works */}
