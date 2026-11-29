@@ -1,0 +1,171 @@
+// SkillSetu shared types — owned by Claude Code ("Brain").
+// Antigravity ("Face") imports from "@/lib/types" and never edits this file.
+// Need a new field? Write the request in NOTES.md.
+
+export type Level = 0 | 1 | 2 | 3 | 4 | 5;
+
+export type Experience = "Beginner" | "Intermediate" | "Advanced";
+
+export type ProfileSkill = { name: string; selfLevel: Level };
+
+export type Profile = {
+  name: string;
+  degree: string;
+  branch: string;
+  year: string;
+  college?: string;
+  interests: string[];
+  skills: ProfileSkill[];
+  experience: Experience;
+  goal: string; // a role, or "Not sure"
+  hoursPerWeek: number; // e.g. 10
+  timelineWeeks: number; // e.g. 12
+};
+
+export type CareerRec = {
+  role: string;
+  fitScore: number; // 0–100
+  whyYou: string;
+  whatTheyDo: string;
+  coreSkills: string[];
+  firstStep: string;
+  starterProject: string;
+};
+
+export type QuizQuestion = {
+  id: string;
+  skill: string;
+  question: string;
+  options: string[];
+  answerIndex: number;
+  explanation: string;
+  difficulty: "easy" | "medium" | "hard";
+};
+
+export type SkillGap = {
+  skill: string;
+  currentLevel: Level;
+  requiredLevel: Level;
+  status: "strong" | "partial" | "missing";
+  priority: "high" | "medium" | "low";
+  why: string;
+};
+
+export type GapReport = {
+  role: string;
+  readinessScore: number; // 0–100
+  strengths: string[];
+  summary: string;
+  keyGap: string;
+  gaps: SkillGap[];
+  nextStep: string;
+};
+
+export type TaskType = "learn" | "practice" | "build";
+
+export type Task = {
+  id: string;
+  title: string;
+  type: TaskType;
+  estHours: number;
+  skill: string;
+  resourceQuery: string;
+  done?: boolean;
+};
+
+export type RoadmapWeek = { week: number; theme: string; tasks: Task[] };
+
+export type RoadmapPhase = {
+  title: string;
+  weekStart: number;
+  weekEnd: number;
+  focus: string;
+  milestone: string;
+  weeks: RoadmapWeek[];
+};
+
+export type Roadmap = {
+  role: string;
+  totalWeeks: number;
+  hoursPerWeek: number;
+  phases: RoadmapPhase[];
+};
+
+export type ProjectIdea = {
+  title: string;
+  level: "Beginner" | "Intermediate" | "Stretch";
+  problem: string;
+  features: string[];
+  stack: string[];
+  skillsCovered: string[];
+  estHours: number;
+  steps: string[];
+  resumeBullet: string;
+  whyYou: string;
+};
+
+// ---- Additional shared types (beyond spec §4, needed by API routes / pages) ----
+
+/** Verified level per skill name, from the quiz (0–5). */
+export type VerifiedSkills = Record<string, Level>;
+
+/** questionId -> chosen option index */
+export type QuizAnswers = Record<string, number>;
+
+export type InterviewType = "Technical" | "HR" | "Project discussion";
+
+export type InterviewQuestion = {
+  id: string;
+  question: string;
+  type: InterviewType;
+  hint: string; // what a good answer should cover
+};
+
+export type InterviewEvaluation = {
+  score: number; // 0–10
+  good: string[];
+  improve: string[];
+  modelAnswer: string;
+};
+
+export type InterviewLogEntry = {
+  id: string;
+  type: InterviewType;
+  question: string;
+  answer: string;
+  evaluation?: InterviewEvaluation;
+  at: string; // ISO timestamp
+};
+
+export type ActivityKind =
+  | "profile_saved"
+  | "careers_generated"
+  | "role_selected"
+  | "quiz_completed"
+  | "gap_generated"
+  | "roadmap_generated"
+  | "roadmap_replanned"
+  | "task_done"
+  | "task_undone"
+  | "projects_generated"
+  | "interview_answered"
+  | "demo_loaded";
+
+export type ActivityEvent = {
+  id: string;
+  kind: ActivityKind;
+  at: string; // ISO timestamp
+  detail?: string; // e.g. task id or role
+};
+
+/** POST /api/replan response */
+export type ReplanResult = { roadmap: Roadmap; changeSummary: string };
+
+/** POST /api/insight response */
+export type CoachInsight = { insight: string; suggestedAction: string };
+
+/** Static role catalogue entry (src/lib/roles.ts) */
+export type RoleInfo = { title: string; oneLiner: string; coreSkills: string[] };
+
+/** Shape of every API error response: { error: string } with non-2xx status. */
+export type ApiError = { error: string };
