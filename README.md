@@ -2,7 +2,7 @@
 
 **A *setu* (bridge) from where a student is today to the tech career they want: a personal, AI-built plan that adapts as they progress.**
 
-> 🎥 **Demo Video:** [Watch on Google Drive](DRIVE_LINK_HERE)
+> 🎥 **Demo Video:** [Watch on Google Drive](https://drive.google.com/file/d/1bwpPciOG_3zfAEHa0PjcyAlc8zg0EmrT/view?usp=drive_link)
 >
 > 🌐 **Live Demo:** https://skillsetu-ai-career-copilot.vercel.app/
 
@@ -146,7 +146,7 @@ The team wrote the specification, split the work between the two assistants, rev
 ## Demo Link
 
 - 🌐 **Live app:** https://skillsetu-ai-career-copilot.vercel.app/
-- 🎥 **Demo video:** [Watch on Google Drive](DRIVE_LINK_HERE)
+- 🎥 **Demo video:** [Watch on Google Drive](https://drive.google.com/file/d/1bwpPciOG_3zfAEHa0PjcyAlc8zg0EmrT/view?usp=drive_link)
 
 ---
 
