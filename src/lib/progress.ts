@@ -1,5 +1,5 @@
 // Pure progress / readiness / streak calculations (safe on client and server).
-import type { ActivityEvent, GapReport, Level, Roadmap, RoadmapPhase, RoadmapWeek, Task } from "./types";
+import type { ActivityEvent, GapReport, Level, ReadyEstimate, Roadmap, RoadmapPhase, RoadmapWeek, Task } from "./types";
 
 export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -252,4 +252,59 @@ export function planWeekByDate(activity: ActivityEvent[], totalWeeks: number, no
   if (!start) return null;
   const days = Math.floor((now.getTime() - new Date(start.at).getTime()) / 86_400_000);
   return Math.min(totalWeeks, Math.max(1, Math.floor(days / 7) + 1));
+}
+
+/**
+ * Insert extra tasks (JD-match, projects) into the roadmap: into the current week (first week with open
+ * tasks) if they fit its hour budget, otherwise into the next week (or the last week if there is none).
+ * Ids are made unique and tasks start not-done. Returns the new roadmap and the week used.
+ */
+export function insertTasks(roadmap: Roadmap, tasks: Task[]): { roadmap: Roadmap; week: number } | null {
+  const weeks = roadmap.phases.flatMap((p) => p.weeks).sort((a, b) => a.week - b.week);
+  if (weeks.length === 0 || tasks.length === 0) return null;
+  const open = weeks.findIndex((w) => w.tasks.some((t) => !t.done));
+  const ci = open === -1 ? weeks.length - 1 : open; // all done → last week
+  const current = weeks[ci];
+  const used = current.tasks.reduce((s, t) => s + t.estHours, 0);
+  const adding = tasks.reduce((s, t) => s + t.estHours, 0);
+  const target = used + adding <= roadmap.hoursPerWeek ? current : (weeks[ci + 1] ?? current);
+
+  const ids = new Set(allTasks(roadmap).map((t) => t.id));
+  const fresh = tasks.map((t, i) => {
+    let id = t.id || `add-w${target.week}-t${i + 1}`;
+    while (ids.has(id)) id = `${id}x`;
+    ids.add(id);
+    return { ...t, id, done: false };
+  });
+
+  return {
+    week: target.week,
+    roadmap: {
+      ...roadmap,
+      phases: roadmap.phases.map((p) => ({
+        ...p,
+        weeks: p.weeks.map((w) => (w.week === target.week ? { ...w, tasks: [...w.tasks, ...fresh] } : w)),
+      })),
+    },
+  };
+}
+
+/**
+ * What-if estimate: when will the student finish the remaining (open) roadmap work at `hoursPerWeek`?
+ * Counts from `now`; use it behind an hours/week slider on the dashboard or roadmap.
+ */
+export function projectReadyDate(roadmap: Roadmap | null, hoursPerWeek: number, now = new Date()): ReadyEstimate {
+  const remainingHours = Math.round(
+    allTasks(roadmap).filter((t) => !t.done).reduce((s, t) => s + t.estHours, 0) * 10,
+  ) / 10;
+  const perWeek = Math.max(1, hoursPerWeek);
+  const weeksNeeded = remainingHours === 0 ? 0 : Math.ceil(remainingHours / perWeek);
+  const ready = new Date(now);
+  ready.setDate(ready.getDate() + weeksNeeded * 7);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    remainingHours,
+    weeksNeeded,
+    readyDate: `${ready.getFullYear()}-${pad(ready.getMonth() + 1)}-${pad(ready.getDate())}`,
+  };
 }

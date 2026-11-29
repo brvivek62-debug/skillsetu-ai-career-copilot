@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, Plus, Upload } from "lucide-react";
+import { postJSON } from "@/lib/api";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
-import type { Experience, Level, Profile, ProfileSkill } from "@/lib/types";
-import { Button, Card, Chip, Skeleton, Slider, useToast } from "@/components/ui";
+import type { Experience, Level, ParsedResume, Profile, ProfileSkill } from "@/lib/types";
+import { Button, Card, Chip, ErrorState, Skeleton, Slider, useToast } from "@/components/ui";
 import { PageTransition } from "@/components/layout/PageTransition";
 
 const DEGREES = ["B.Tech", "B.E.", "BCA", "B.Sc", "MCA", "M.Tech", "Other"];
@@ -108,8 +109,14 @@ function OnboardingForm({ initialProfile }: { initialProfile: Profile | null }) 
   const router = useRouter();
   const { toast } = useToast();
   const setProfile = useSkillSetu((s) => s.setProfile);
+  const loadDemo = useSkillSetu((s) => s.loadDemo);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState(0);
+  const [resumeParsing, setResumeParsing] = useState(false);
+  const [resumeFilled, setResumeFilled] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   // Step 1: Basics
   const [name, setName] = useState(() => initialProfile?.name ?? "");
@@ -209,6 +216,41 @@ function OnboardingForm({ initialProfile }: { initialProfile: Profile | null }) 
     setStep((s) => Math.min(3, s + 1));
   };
 
+  const handleResumeFile = async (file: File) => {
+    if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      toast("Please upload a PDF file.", "warning");
+      return;
+    }
+    setResumeParsing(true);
+    setResumeError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(new Error("Could not read the selected file."));
+        reader.readAsDataURL(file);
+      });
+      const fileBase64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+      const parsed = await postJSON<ParsedResume>("/api/parse-resume", {
+        fileBase64,
+        mimeType: "application/pdf",
+      });
+      if (parsed.name) setName(parsed.name);
+      if (parsed.degree && DEGREES.includes(parsed.degree)) setDegree(parsed.degree);
+      if (parsed.branch) setBranch(parsed.branch);
+      if (parsed.year && YEARS.includes(parsed.year)) setYear(parsed.year);
+      if (parsed.college) setCollege(parsed.college);
+      if (parsed.interests && parsed.interests.length > 0) setInterests(parsed.interests);
+      if (parsed.skills && parsed.skills.length > 0) setSkills(parsed.skills);
+      setResumeFilled(true);
+      toast("Resume parsed! Review your prefilled details across steps.", "success");
+    } catch (err) {
+      setResumeError(err instanceof Error ? err.message : "Could not parse resume.");
+    } finally {
+      setResumeParsing(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateStep()) return;
@@ -274,6 +316,89 @@ function OnboardingForm({ initialProfile }: { initialProfile: Profile | null }) 
                     transition={{ duration: 0.2, ease: "easeOut" }}
                     className="space-y-4"
                   >
+                    {/* Fast start PDF resume drop zone */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragging(false);
+                        const f = e.dataTransfer.files?.[0];
+                        if (f) void handleResumeFile(f);
+                      }}
+                      onClick={() => fileInputRef.current?.click()}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          fileInputRef.current?.click();
+                        }
+                      }}
+                      className={`rounded-[10px] border border-dashed p-4 transition-colors cursor-pointer ${
+                        isDragging
+                          ? "border-primary bg-primary-soft"
+                          : "border-border bg-subtle-bg hover:border-secondary"
+                      }`}
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleResumeFile(f);
+                          e.target.value = "";
+                        }}
+                      />
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface border border-border text-ink">
+                            {resumeParsing ? (
+                              <FileText className="h-[18px] w-[18px] animate-pulse" strokeWidth={1.75} />
+                            ) : (
+                              <Upload className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-[14px] font-medium text-ink">
+                              {resumeParsing
+                                ? "Reading your resume…"
+                                : "Fast start: upload your resume (PDF)"}
+                            </p>
+                            <p className="text-[12px] text-muted">
+                              Drag & drop or click to prefill all steps automatically
+                            </p>
+                          </div>
+                        </div>
+                        {resumeFilled && (
+                          <span className="font-hand text-[22px] leading-none text-secondary shrink-0">
+                            filled from your resume ✓
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {resumeError && (
+                      <ErrorState
+                        title="Couldn't read that resume"
+                        message={resumeError}
+                        onRetry={() => {
+                          setResumeError(null);
+                          fileInputRef.current?.click();
+                        }}
+                        onUseDemo={() => {
+                          loadDemo();
+                          toast("Loaded demo student (Case A).", "success");
+                          router.push("/dashboard");
+                        }}
+                      />
+                    )}
+
                     <div>
                       <label htmlFor="name" className="block text-[14px] font-medium text-[var(--ink)] mb-1.5">
                         Full name *

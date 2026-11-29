@@ -9,4 +9,5 @@ export * from "./ProgressRing";
 export * from "./Skeleton";
 export * from "./Slider";
 export * from "./Toast";
+export * from "./WhatIfCard";
 

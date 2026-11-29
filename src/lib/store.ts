@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEMO } from "./demo-data";
+import { insertTasks } from "./progress";
 import type {
   ActivityEvent,
   ActivityKind,
@@ -15,6 +16,7 @@ import type {
   GapReport,
   InterviewEvaluation,
   InterviewLogEntry,
+  JDMatchResult,
   Level,
   Profile,
   ProjectIdea,
@@ -41,6 +43,8 @@ export type SkillSetuState = {
   activity: ActivityEvent[];
   /** Last AI coach insight + the tasksDone count it was generated for (re-fetch when progress changes). */
   coachInsight: (CoachInsight & { forTasksDone: number; at: string }) | null;
+  /** Last JD-match result (/match page) + the pasted job description. */
+  jdMatch: (JDMatchResult & { jobDescription: string; at: string }) | null;
   isDemo: boolean;
 };
 
@@ -61,8 +65,14 @@ export type SkillSetuActions = {
   toggleTask: (taskId: string) => void;
   dismissChangeSummary: () => void;
   setProjects: (projects: ProjectIdea[]) => void;
-  /** Appends a "build" task for this project to the current roadmap week. */
-  addProjectToRoadmap: (project: ProjectIdea) => void;
+  /** Appends a "build" task for this project to the current (or next) roadmap week. Returns the week, or null. */
+  addProjectToRoadmap: (project: ProjectIdea) => number | null;
+  /**
+   * Inserts tasks into the current week if they fit its hours, else the next week. Ids are made unique.
+   * Returns the week number used, or null if there is no roadmap.
+   */
+  addTasksToRoadmap: (tasks: Task[]) => number | null;
+  setJdMatch: (result: JDMatchResult, jobDescription: string) => void;
   addInterviewEntry: (entry: Omit<InterviewLogEntry, "id" | "at">) => string;
   setInterviewEvaluation: (entryId: string, evaluation: InterviewEvaluation) => void;
   setCoachInsight: (insight: CoachInsight, forTasksDone: number) => void;
@@ -88,6 +98,7 @@ const initialState: SkillSetuState = {
   interviewLog: [],
   activity: [],
   coachInsight: null,
+  jdMatch: null,
   isDemo: false,
 };
 
@@ -214,32 +225,35 @@ export const useSkillSetu = create<SkillSetuStore>()(
         set((s) => ({ projects, activity: [...s.activity, event("projects_generated")] })),
 
       addProjectToRoadmap: (project) =>
-        set((s) => {
-          if (!s.roadmap) return {};
-          const weeks = s.roadmap.phases.flatMap((p) => p.weeks);
-          if (weeks.length === 0) return {};
-          // Put it in the first week that still has open work, else the last week.
-          const target = weeks.find((w) => w.tasks.some((t) => !t.done)) ?? weeks[weeks.length - 1];
-          const task: Task = {
+        get().addTasksToRoadmap([
+          {
             id: uid("proj"),
             title: `Build project: ${project.title}`,
             type: "build",
             estHours: project.estHours,
             skill: project.skillsCovered[0] ?? "Projects",
             resourceQuery: `${project.title} ${project.stack.slice(0, 2).join(" ")} tutorial`,
-          };
-          return {
-            roadmap: {
-              ...s.roadmap,
-              phases: s.roadmap.phases.map((p) => ({
-                ...p,
-                weeks: p.weeks.map((w) =>
-                  w.week === target.week ? { ...w, tasks: [...w.tasks, task] } : w,
-                ),
-              })),
-            },
-          };
-        }),
+          },
+        ]),
+
+      addTasksToRoadmap: (tasks) => {
+        const { roadmap } = get();
+        if (!roadmap) return null;
+        const res = insertTasks(roadmap, tasks);
+        if (!res) return null;
+        set((s) => ({
+          roadmap: res.roadmap,
+          coachInsight: null,
+          activity: [...s.activity, event("tasks_added", `${tasks.length}@w${res.week}`)],
+        }));
+        return res.week;
+      },
+
+      setJdMatch: (result, jobDescription) =>
+        set((s) => ({
+          jdMatch: { ...result, jobDescription, at: new Date().toISOString() },
+          activity: [...s.activity, event("jd_matched", result.roleTitle)],
+        })),
 
       addInterviewEntry: (entry) => {
         const id = uid("int");

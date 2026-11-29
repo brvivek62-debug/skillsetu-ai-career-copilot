@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Briefcase,
   CheckSquare,
   Compass,
   FolderGit2,
@@ -25,6 +26,7 @@ const APP_NAV = [
   { href: "/gaps", label: "Skills", icon: Target },
   { href: "/roadmap", label: "Roadmap", icon: Map },
   { href: "/projects", label: "Projects", icon: FolderGit2 },
+  { href: "/match", label: "Match", icon: Briefcase },
   { href: "/interview", label: "Interview", icon: MessageSquare },
 ];
 

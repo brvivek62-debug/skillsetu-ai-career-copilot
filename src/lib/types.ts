@@ -155,6 +155,9 @@ export type ActivityKind =
   | "task_undone"
   | "projects_generated"
   | "interview_answered"
+  | "jd_matched"
+  | "tasks_added"
+  | "resume_imported"
   | "demo_loaded";
 
 export type ActivityEvent = {

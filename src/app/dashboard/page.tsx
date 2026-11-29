@@ -6,6 +6,7 @@ import { ArrowRight, Clock, Flame, ListChecks, Map as MapIcon, Target, Trophy } 
 import { PageTransition } from "@/components/layout/PageTransition";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Card } from "@/components/ui/Card";
+import { WhatIfCard } from "@/components/ui/WhatIfCard";
 import { AILoadingState } from "@/components/ui/Skeleton";
 import { hoursThisWeek, liveReadiness, liveSkills, progressSummary } from "@/lib/progress";
 import { useHasHydrated, useSkillSetu } from "@/lib/store";
@@ -128,7 +129,8 @@ export default function DashboardPage() {
         <CoachCard fallback={coach} />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <WhatIfCard />
         <Card>
           <h2 className={cardTitle}>Milestones</h2>
           <ul className="mt-3 space-y-2">

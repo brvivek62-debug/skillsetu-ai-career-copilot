@@ -35,7 +35,7 @@ export default function CareersPage() {
 
   const choose = (role: string) => {
     selectRole(role);
-    router.push("/gaps");
+    router.push("/assess");
   };
 
   if (!hydrated) return <AILoadingState title="Loading" messages={["Loading your profile…"]} />;
@@ -142,7 +142,7 @@ export default function CareersPage() {
 
       <section className="mt-12">
         <h2 className={sectionTitle}>Explore other roles</h2>
-        <p className={`mt-1 ${caption}`}>Curious about something else? Pick any role to see your skill gaps for it.</p>
+        <p className={`mt-1 ${caption}`}>Curious about something else? Pick any role to test your skills for it.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {ROLES.map((r) => (
             <button key={r.title} type="button" onClick={() => choose(r.title)} className="text-left cursor-pointer">
